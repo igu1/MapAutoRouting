@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Enroll Student — Campus Transport{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">Student Transport Enrollment</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header fw-bold">Manual Assignment</div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">Student</label>
+                        <select name="student_profile" class="form-select" required>
+                            <option value="">— Select Student —</option>
+                            {% for s in students %}
+                            <option value="{{ s.id }}">
+                                {{ s.student }} — {{ s.location.display_address|truncatechars:40 }} ({{ s.zone.name|default:"No Zone" }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Route</label>
+                        <select name="route" class="form-select" required>
+                            <option value="">— Select Route —</option>
+                            {% for r in routes %}
+                            <option value="{{ r.id }}">
+                                {{ r.code }} — {{ r.name }} ({{ r.bus.registration_number }}, {{ r.student_count }}/{{ r.bus.capacity }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Enroll Student</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header fw-bold">Auto-Allocate</div>
+            <div class="card-body">
+                <p class="text-muted">Select a student below to automatically allocate them to the best route based on zone, proximity, and bus capacity.</p>
+                <table class="table table-sm">
+                    {% for s in students %}
+                    <tr>
+                        <td>{{ s.student }}</td>
+                        <td><small>{{ s.zone.name|default:"No Zone" }}</small></td>
+                        <td>
+                            {% if not s.active_assignment %}
+                            <a href="{% url 'auto_allocate_student' s.id %}" class="btn btn-sm btn-outline-success">Auto-Allocate</a>
+                            {% else %}
+                            <span class="badge bg-info">Assigned: {{ s.active_assignment.route.code }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

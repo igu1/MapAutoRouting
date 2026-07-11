@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ route.name }} — Campus Transport{% endblock %}
+
+{% block extra_head %}
+<style>
+    #routeMap { height: 400px; border-radius: 8px; }
+    .stop-badge { font-size: 0.85rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'route_list' %}">Routes</a></li>
+        <li class="breadcrumb-item active">{{ route.code }}</li>
+    </ol>
+</nav>
+
+<div class="row mb-3">
+    <div class="col-md-8">
+        <h1>{{ route.name }}</h1>
+    </div>
+    <div class="col-md-4 text-end">
+        <form method="post" action="{% url 'optimize_pickup_route' route.id %}" style="display:inline">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success me-1" onclick="return confirm('Optimize pickup order using school → pickups → school route?')">Optimize Pickup Order</button>
+        </form>
+        <a href="{% url 'route_sequence_manage' route.id %}" class="btn btn-warning">Manage Sequence</a>
+    </div>
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-3"><strong>Code:</strong> {{ route.code }}</div>
+    <div class="col-md-3"><strong>Bus:</strong> {{ route.bus.registration_number }} ({{ route.bus.capacity }} seats)</div>
+    <div class="col-md-3"><strong>Direction:</strong> {{ route.get_direction_display }}</div>
+    <div class="col-md-3"><strong>Zone:</strong> {{ route.zone.name|default:"All" }}</div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-4"><strong>Total Stops:</strong> {{ waypoints|length }}</div>
+    <div class="col-md-4"><strong>Students:</strong> {{ student_assignments|length }} | <strong>Staff:</strong> {{ staff_assignments|length }}</div>
+    <div class="col-md-4"><strong>Est. Duration:</strong> {{ route.total_time }} min</div>
+</div>
+
+<div class="card mb-3 border-primary">
+    <div class="card-header fw-bold bg-primary text-white">Route Start / End</div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <strong>Start (Depot):</strong>
+                {% if start_location %}
+                    {{ start_location.display_address }}
+                {% else %}
+                    <span class="text-muted">—</span>
+                {% endif %}
+                <br>
+                <small class="text-muted">Departs at {{ route.start_time|default:"06:30" }}</small>
+            </div>
+            <div class="col-md-6">
+                <strong>End (Destination):</strong>
+                {% if end_location %}
+                    {{ end_location.display_address }}
+                {% else %}
+                    <span class="text-muted">—</span>
+                {% endif %}
+                <br>
+                <small class="text-muted">Arrives at {{ route.end_time|default:"—" }}</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header fw-bold">Route Map</div>
+    <div class="card-body p-0">
+        <div id="routeMap"></div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header fw-bold">Waypoints ({{ waypoints|length }})</div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Location</th>
+                            <th>Type</th>
+                            <th>ETA</th>
+                            <th>Drive Time</th>
+                            <th>From Prev</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for wp in waypoints %}
+                        <tr>
+                            <td><span class="badge bg-secondary">{{ wp.sequence_number }}</span></td>
+                            <td>{{ wp.location.display_address }}</td>
+                            <td><span class="badge bg-info">{{ wp.get_waypoint_type_display }}</span></td>
+                            <td>{{ wp.estimated_time|default:"—" }}</td>
+                            <td>{{ wp.estimated_drive_time|floatformat:1 }}m</td>
+                            <td>{{ wp.estimated_distance_from_prev|floatformat:2 }} km</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-muted">No waypoints defined.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-5">
+        <div class="card mb-3">
+            <div class="card-header fw-bold">Students ({{ student_assignments|length }})</div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Student</th>
+                            <th>Location</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in student_assignments %}
+                        <tr>
+                            <td><span class="badge bg-secondary">{{ a.pickup_order }}</span></td>
+                            <td>{{ a.student_profile.student }}</td>
+                            <td><small>{{ a.student_profile.location.display_address|truncatechars:30 }}</small></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-muted">No students assigned.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header fw-bold">Staff ({{ staff_assignments|length }})</div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Staff</th>
+                            <th>Boarding Point</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sa in staff_assignments %}
+                        <tr>
+                            <td><span class="badge bg-success">{{ sa.pickup_order }}</span></td>
+                            <td>{{ sa.staff_profile.staff }}</td>
+                            <td><small>{% if sa.boarding_point %}{{ sa.boarding_point.display_address|truncatechars:30 }}{% else %}{{ sa.staff_profile.location.display_address|truncatechars:30 }}{% endif %}</small></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-muted">No staff assigned.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/route_sequencer.js' %}"></script>
+<script>
+    var waypoints = {{ map_waypoints_json|safe }};
+    var people = {{ map_people_json|safe }};
+    var startStop = {
+        start_lat: {{ start_location.latitude|default:"null" }},
+        start_lng: {{ start_location.longitude|default:"null" }},
+        start_label: '{{ start_location.display_address|escapejs|default:"" }}',
+        start_time: '{{ route.start_time|time:"H:i"|default:"" }}',
+        end_lat: {{ end_location.latitude|default:"null" }},
+        end_lng: {{ end_location.longitude|default:"null" }},
+        end_label: '{{ end_location.display_address|escapejs|default:"" }}',
+        end_time: '{{ route.end_time|time:"H:i"|default:"" }}',
+    };
+    initRouteMap('routeMap', waypoints, { geometryUrl: '{% url "route_geometry_json" route.id %}', people: people, startStop: startStop });
+</script>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "mobile/base.html" %}
+{% block title %}Home — Campus Transport Mobile{% endblock %}
+
+{% block content %}
+<div class="mobile-header">
+    <h5>🚌 Campus Transport</h5>
+    <small>Mobile App</small>
+</div>
+
+<div class="p-3">
+    <div class="card mb-3">
+        <div class="card-body text-center py-4">
+            <h2 class="mb-1">Campus ERP</h2>
+            <p class="text-muted">Transport Management System</p>
+            <p class="small text-muted">Logged in as: <strong>{{ user.username }}</strong></p>
+        </div>
+    </div>
+
+    <div class="row g-2">
+        {% if has_student or user.is_superuser %}
+        <div class="col-6">
+            <a href="{% url 'mobile_parent' %}" class="text-decoration-none">
+                <div class="card card-touch text-center p-3">
+                    <div style="font-size: 36px;">👨‍👩‍👧</div>
+                    <div class="fw-bold">Parent View</div>
+                    <small class="text-muted">Track children</small>
+                </div>
+            </a>
+        </div>
+        {% endif %}
+
+        {% if has_driver or user.is_superuser %}
+        <div class="col-6">
+            <a href="{% url 'mobile_driver_route' %}" class="text-decoration-none">
+                <div class="card card-touch text-center p-3">
+                    <div style="font-size: 36px;">🚌</div>
+                    <div class="fw-bold">Driver View</div>
+                    <small class="text-muted">Route & Boarding</small>
+                </div>
+            </a>
+        </div>
+        {% endif %}
+
+        <div class="col-6">
+            <a href="{% url 'mobile_coordinator' %}" class="text-decoration-none">
+                <div class="card card-touch text-center p-3">
+                    <div style="font-size: 36px;">📋</div>
+                    <div class="fw-bold">Coordinator</div>
+                    <small class="text-muted">Monitor Routes</small>
+                </div>
+            </a>
+        </div>
+
+        <div class="col-6">
+            <a href="{% url 'dashboard' %}" class="text-decoration-none">
+                <div class="card card-touch text-center p-3">
+                    <div style="font-size: 36px;">💻</div>
+                    <div class="fw-bold">Desktop View</div>
+                    <small class="text-muted">Full Dashboard</small>
+                </div>
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Campus Transport{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">Transport Dashboard</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-2">
+        <div class="card text-bg-primary">
+            <div class="card-body text-center">
+                <h5 class="card-title">{{ total_buses }}</h5>
+                <p class="card-text small">Buses</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-bg-secondary">
+            <div class="card-body text-center">
+                <h5 class="card-title">{{ total_routes }}</h5>
+                <p class="card-text small">Routes</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-bg-info">
+            <div class="card-body text-center">
+                <h5 class="card-title">{{ assigned_students }}/{{ total_students }}</h5>
+                <p class="card-text small">Students</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-bg-success">
+            <div class="card-body text-center">
+                <h5 class="card-title">{{ assigned_staff }}/{{ total_staff }}</h5>
+                <p class="card-text small">Staff</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-bg-warning">
+            <div class="card-body text-center">
+                <h5 class="card-title">{{ unassigned_students }}</h5>
+                <p class="card-text small">Unassigned Students</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-bg-danger">
+            <div class="card-body text-center">
+                <h5 class="card-title">{{ unassigned_staff|default:0 }}</h5>
+                <p class="card-text small">Unassigned Staff</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<h3>Zones Overview</h3>
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Zone</th>
+            <th>Code</th>
+            <th>Students</th>
+            <th>Routes</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for zd in zone_data %}
+        <tr>
+            <td>{{ zd.zone.name }}</td>
+            <td><span class="badge bg-secondary">{{ zd.zone.code }}</span></td>
+            <td>{{ zd.student_count }}</td>
+            <td>{{ zd.route_count }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="text-muted">No zones configured.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

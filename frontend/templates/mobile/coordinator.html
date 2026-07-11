@@ -1,0 +1,83 @@
+{% extends "mobile/base.html" %}
+{% block title %}Coordinator — Transport Monitor{% endblock %}
+
+{% block content %}
+<div class="mobile-header">
+    <div>
+        <h5>📋 Route Monitor</h5>
+        <small>{{ route_data|length }} active routes</small>
+    </div>
+    <a href="javascript:location.reload()" class="text-white">🔄</a>
+</div>
+
+<div class="summary-bar">
+    <div class="summary-stat">
+        <div class="count text-primary">{{ all_summary.student_pickup.boarded|add:all_summary.staff_pickup.boarded }}</div>
+        <div class="label">Boarded</div>
+    </div>
+    <div class="summary-stat">
+        <div class="count text-warning">{{ all_summary.student_pickup.pending|add:all_summary.staff_pickup.pending }}</div>
+        <div class="label">Pending</div>
+    </div>
+    <div class="summary-stat">
+        <div class="count text-danger">{{ all_summary.student_pickup.absent|add:all_summary.staff_pickup.absent }}</div>
+        <div class="label">Absent</div>
+    </div>
+    <div class="summary-stat">
+        <div class="count text-success">{{ all_summary.student_dropoff.arrived|add:all_summary.staff_dropoff.arrived }}</div>
+        <div class="label">Arrived</div>
+    </div>
+</div>
+
+<div class="px-3 pt-3">
+    {% for rd in route_data %}
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div>
+                <strong>{{ rd.route.code }}</strong>
+                <small class="text-muted ms-1">{{ rd.route.name }}</small>
+            </div>
+            <span class="badge bg-primary">{{ rd.route.bus.registration_number }}</span>
+        </div>
+        <div class="card-body py-2">
+            <div class="row mb-2">
+                <div class="col-4"><small class="text-muted">👤 Students:</small> {{ rd.student_count }}</div>
+                <div class="col-4"><small class="text-muted">👔 Staff:</small> {{ rd.staff_count }}</div>
+                <div class="col-4"><small class="text-muted">🛑 Stops:</small> {{ rd.stop_count }}</div>
+            </div>
+
+            <div class="row mb-1">
+                <div class="col-6"><small class="text-muted">🚩 Start:</small> {% if rd.start_location %}{{ rd.start_location.display_address|truncatechars:22 }}{% else %}—{% endif %}</div>
+                <div class="col-6"><small class="text-muted">🏁 End:</small> {% if rd.end_location %}{{ rd.end_location.display_address|truncatechars:22 }}{% else %}—{% endif %}</div>
+            </div>
+            {% if rd.first_stop %}
+            <div class="row mb-1">
+                <div class="col-6"><small class="text-muted">🚩 First stop:</small> {{ rd.first_stop.location.display_address|truncatechars:22 }}</div>
+                <div class="col-6"><small class="text-muted">🕐 {{ rd.first_stop.estimated_time|default:"—" }}</small></div>
+            </div>
+            {% endif %}
+            <div class="row mb-2">
+                <div class="col-6"><small class="text-muted">📏 Distance:</small> {{ rd.total_distance }} km</div>
+                <div class="col-6"><small class="text-muted">⏱ Duration:</small> {{ rd.route.total_time }} min</div>
+            </div>
+
+            <div class="d-flex gap-1 flex-wrap">
+                <span class="status-badge status-boarded">{{ rd.summary.student_pickup.boarded }} S boarded</span>
+                <span class="status-badge status-pending">{{ rd.summary.student_pickup.pending }} S pend</span>
+                <span class="status-badge status-absent">{{ rd.summary.student_pickup.absent }} S abs</span>
+                <span class="status-badge status-boarded">{{ rd.summary.staff_pickup.boarded }} St boarded</span>
+            </div>
+        </div>
+        <div class="card-footer py-2">
+            <a href="{% url 'mobile_driver_route_detail' rd.route.id %}" class="btn btn-sm btn-outline-primary w-100">View Route Details</a>
+        </div>
+    </div>
+    {% empty %}
+    <div class="text-center py-5">
+        <div style="font-size:48px;">📋</div>
+        <h5>No active routes</h5>
+        <p class="text-muted">Configure routes in the admin panel.</p>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

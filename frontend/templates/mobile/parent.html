@@ -1,0 +1,108 @@
+{% extends "mobile/base.html" %}
+{% block title %}Parent — Campus Transport{% endblock %}
+
+{% block content %}
+<div class="mobile-header">
+    <h5>👨‍👩‍👧 Parent Portal</h5>
+    <small>{{ user.username }}</small>
+</div>
+
+<div class="px-3 pt-3">
+{% if children %}
+    {% for child in children %}
+    <div class="card mb-3">
+        <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+            <span>{{ child.profile }}</span>
+            <span class="badge bg-secondary">{{ child.profile.student_id }}</span>
+        </div>
+        <div class="card-body">
+            <div class="row mb-2">
+                <div class="col-6"><small class="text-muted">Grade:</small> {{ child.profile.grade }}</div>
+                <div class="col-6"><small class="text-muted">Section:</small> {{ child.profile.section|default:"—" }}</div>
+            </div>
+
+            {% if child.transport_profile %}
+            <div class="row mb-2">
+                <div class="col-12"><small class="text-muted">📍 Location:</small> {{ child.transport_profile.location.display_address }}</div>
+            </div>
+
+            {% if child.assignment %}
+            <div class="alert alert-success py-2 px-3 mb-2">
+                <strong>🚌 {{ child.assignment.route.name }}</strong><br>
+                <small>Bus: {{ child.assignment.route.bus.registration_number }}</small><br>
+                <small>Pickup Order: #{{ child.assignment.pickup_order }}</small>
+            </div>
+
+            {% if child.waypoint_info %}
+            <div class="row mb-2">
+                <div class="col-6"><small class="text-muted">🕐 ETA:</small> {{ child.waypoint_info.eta|default:"—" }}</div>
+                <div class="col-6"><small class="text-muted">📍 Stop:</small> {{ child.waypoint_info.label|truncatechars:20 }}</div>
+            </div>
+            {% endif %}
+
+            {% if child.boarding %}
+            <div class="d-flex gap-2 mb-2">
+                <span class="status-badge status-{{ child.boarding.pickup_status }}">
+                    Pickup: {{ child.boarding.get_pickup_status_display }}
+                </span>
+                <span class="status-badge status-{{ child.boarding.dropoff_status }}">
+                    Dropoff: {{ child.boarding.get_dropoff_status_display }}
+                </span>
+            </div>
+            {% if child.boarding.pickup_time %}
+            <small class="text-muted">Boarded at: {{ child.boarding.pickup_time|date:"H:i" }}</small>
+            {% endif %}
+            {% endif %}
+
+            {% if child.waypoint_info %}
+            <div id="parentMap{{ forloop.counter }}" style="height:180px;border-radius:8px;margin-top:8px;"></div>
+            {% endif %}
+
+            {% else %}
+            <div class="alert alert-warning py-2 px-3 mb-0">
+                ⚠️ Not assigned to any route
+            </div>
+            {% endif %}
+
+            {% else %}
+            <div class="alert alert-secondary py-2 px-3 mb-0">
+                No transport profile configured
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+{% else %}
+    <div class="text-center py-5">
+        <div style="font-size:48px;">👨‍👩‍👧</div>
+        <h5>No children linked to your account</h5>
+        <p class="text-muted">Contact the school administrator to link your children.</p>
+    </div>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+{% for child in children %}
+    {% if child.waypoint_info %}
+    (function() {
+        var lat = {{ child.waypoint_info.lat }};
+        var lng = {{ child.waypoint_info.lng }};
+        var map = L.map('parentMap{{ forloop.counter }}').setView([lat, lng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OSM'
+        }).addTo(map);
+        var icon = L.divIcon({
+            className: '',
+            html: '<div style="background:#0d6efd;color:#fff;border-radius:50%;width:32px;height:32px;text-align:center;line-height:32px;font-size:14px;">📍</div>',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+        L.marker([lat, lng], {icon: icon}).addTo(map)
+            .bindPopup('{{ child.waypoint_info.label|escapejs }}{% if child.waypoint_info.eta %}<br>ETA: {{ child.waypoint_info.eta|escapejs }}{% endif %}');
+    })();
+    {% endif %}
+{% endfor %}
+</script>
+{% endblock %}

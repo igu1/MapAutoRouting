@@ -1,0 +1,251 @@
+{% extends "mobile/base.html" %}
+{% block title %}Driver — Route {{ route.code }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    .stop-card {
+        background: white;
+        border-left: 4px solid #dee2e6;
+        margin-bottom: 8px;
+        border-radius: 0 8px 8px 0;
+        overflow: hidden;
+    }
+    .stop-card.current { border-left-color: #0d6efd; background: #f0f6ff; }
+    .stop-card.completed { border-left-color: #198754; }
+    .pax-row {
+        display: flex;
+        align-items: center;
+        padding: 8px 12px;
+        gap: 8px;
+        background: #f8f9fa;
+        margin: 4px 8px;
+        border-radius: 6px;
+    }
+    .pax-row .actions { margin-left: auto; display: flex; gap: 4px; }
+    .pax-row .actions button { font-size: 11px; padding: 4px 10px; border-radius: 14px; }
+    .btn-checkin { background: #198754; color: #fff; border: none; }
+    .btn-checkin:hover { background: #157347; }
+    .btn-absent { background: #dc3545; color: #fff; border: none; }
+    .btn-absent:hover { background: #bb2d3b; }
+    .btn-reset { background: #ffc107; color: #000; border: none; }
+    .btn-reset:hover { background: #e0a800; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mobile-header">
+    <div>
+        <h5>🚌 {{ route.code }}</h5>
+        <small>{{ route.bus.registration_number }} · {{ route.get_direction_display }}</small>
+    </div>
+    <a href="javascript:location.reload()" class="text-white">🔄</a>
+</div>
+
+<div class="summary-bar">
+    <div class="summary-stat">
+        <div class="count text-primary">{{ summary.total_students }}</div>
+        <div class="label">Students</div>
+    </div>
+    <div class="summary-stat">
+        <div class="count text-info">{{ summary.total_staff }}</div>
+        <div class="label">Staff</div>
+    </div>
+    <div class="summary-stat">
+        <div class="count text-success">{{ summary.student_pickup.boarded }}</div>
+        <div class="label">Boarded</div>
+    </div>
+    <div class="summary-stat">
+        <div class="count text-warning">{{ summary.student_pickup.pending }}</div>
+        <div class="label">Pending</div>
+    </div>
+</div>
+
+<div style="padding: 12px;">
+    <div id="routeMap"></div>
+</div>
+
+<div style="padding: 0 12px;">
+    <div class="card mb-3 border-primary">
+        <div class="card-body py-2 px-3" style="font-size: 13px;">
+            <div class="row">
+                <div class="col-6">
+                    <small class="text-muted">🚩 Start:</small>
+                    <strong>{% if start_location %}{{ start_location.display_address|truncatechars:20 }}{% else %}—{% endif %}</strong>
+                    <br><small class="text-muted">🕐 {{ route.start_time|default:"06:30" }}</small>
+                </div>
+                <div class="col-6">
+                    <small class="text-muted">🏁 End:</small>
+                    <strong>{% if end_location %}{{ end_location.display_address|truncatechars:20 }}{% else %}—{% endif %}</strong>
+                    <br><small class="text-muted">🕐 {{ route.end_time|default:"—" }}</small>
+                </div>
+            </div>
+        </div>
+    </div>
+    <h6 class="mb-2">🛑 Stops</h6>
+    {% for wp in waypoints %}
+    <div class="stop-card">
+        <div style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong>#{{ wp.sequence_number }}</strong>
+                <span class="badge bg-info ms-1">{{ wp.get_waypoint_type_display }}</span>
+            </div>
+            <small class="text-muted">🕐 {{ wp.estimated_time|default:"—" }}</small>
+        </div>
+        <div style="padding: 0 14px 10px;">
+            <small class="text-muted">📍 {{ wp.location.display_address }}</small>
+            {% if wp.estimated_drive_time %}
+            <small class="text-muted d-block">🚗 +{{ wp.estimated_drive_time|floatformat:1 }}min · {{ wp.estimated_distance_from_prev|floatformat:2 }}km</small>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div style="padding: 0 12px;">
+    <h6 class="mb-2">👤 Students ({{ students|length }})</h6>
+    {% for s in students %}
+    <div class="pax-row">
+        <span class="badge bg-secondary">{{ s.assignment.pickup_order }}</span>
+        <div class="info" style="flex:1;">
+            <div class="name">{{ s.assignment.student_profile.student }}</div>
+            <div class="detail">{{ s.assignment.student_profile.student.grade }}</div>
+        </div>
+        <div class="actions">
+            {% if s.pickup_status == 'pending' %}
+            <button class="btn-checkin" onclick="toggleBoarding({{ s.log_id }}, 'student', 'pickup_status', 'boarded')">✅ Board</button>
+            <button class="btn-absent" onclick="toggleBoarding({{ s.log_id }}, 'student', 'pickup_status', 'absent')">❌ Absent</button>
+            {% elif s.pickup_status == 'boarded' %}
+            <span class="status-badge status-boarded">Boarded</span>
+            <button class="btn-reset" onclick="toggleBoarding({{ s.log_id }}, 'student', 'pickup_status', 'pending')">↩</button>
+            {% elif s.pickup_status == 'absent' %}
+            <span class="status-badge status-absent">Absent</span>
+            <button class="btn-reset" onclick="toggleBoarding({{ s.log_id }}, 'student', 'pickup_status', 'pending')">↩</button>
+            {% else %}
+            <span class="status-badge status-{{ s.pickup_status }}">{{ s.pickup_status }}</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+
+    <h6 class="mb-2 mt-3">👔 Staff ({{ staff|length }})</h6>
+    {% for st in staff %}
+    <div class="pax-row">
+        <span class="badge bg-success">{{ st.assignment.pickup_order }}</span>
+        <div class="info" style="flex:1;">
+            <div class="name">{{ st.assignment.staff_profile.staff }}</div>
+            <div class="detail">{{ st.assignment.staff_profile.staff.department }}</div>
+        </div>
+        <div class="actions">
+            {% if st.pickup_status == 'pending' %}
+            <button class="btn-checkin" onclick="toggleBoarding({{ st.log_id }}, 'staff', 'pickup_status', 'boarded')">✅</button>
+            <button class="btn-absent" onclick="toggleBoarding({{ st.log_id }}, 'staff', 'pickup_status', 'absent')">❌</button>
+            {% elif st.pickup_status == 'boarded' %}
+            <span class="status-badge status-boarded">Boarded</span>
+            <button class="btn-reset" onclick="toggleBoarding({{ st.log_id }}, 'staff', 'pickup_status', 'pending')">↩</button>
+            {% elif st.pickup_status == 'absent' %}
+            <span class="status-badge status-absent">Absent</span>
+            <button class="btn-reset" onclick="toggleBoarding({{ st.log_id }}, 'staff', 'pickup_status', 'pending')">↩</button>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div style="height:20px;"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    var waypoints = {{ map_waypoints_json|safe }};
+    var map = L.map('routeMap').setView([25.2854, 51.5310], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OSM'
+    }).addTo(map);
+
+    var markers = [];
+
+    {% if start_location %}
+    (function() {
+        var icon = L.divIcon({
+            className: '',
+            html: '<div style="background:#28a745;color:#fff;border-radius:4px;width:30px;height:30px;text-align:center;line-height:30px;font-size:13px;font-weight:bold;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3)">S</div>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+        L.marker([{{ start_location.latitude }}, {{ start_location.longitude }}], {icon: icon}).addTo(map)
+            .bindPopup('<b>Start (Depot)</b><br>{{ start_location.display_address|escapejs }}<br>Departs: {{ route.start_time|time:"H:i"|default:"" }}');
+    })();
+    {% endif %}
+
+    {% if end_location %}
+    (function() {
+        var icon = L.divIcon({
+            className: '',
+            html: '<div style="background:#dc3545;color:#fff;border-radius:4px;width:30px;height:30px;text-align:center;line-height:30px;font-size:13px;font-weight:bold;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3)">E</div>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+        L.marker([{{ end_location.latitude }}, {{ end_location.longitude }}], {icon: icon}).addTo(map)
+            .bindPopup('<b>End (Destination)</b><br>{{ end_location.display_address|escapejs }}<br>Arrives: {{ route.end_time|time:"H:i"|default:"" }}');
+    })();
+    {% endif %}
+
+    waypoints.forEach(function(wp) {
+        var color = wp.type === 'pickup' ? '#0d6efd' : (wp.type === 'dropoff' ? '#dc3545' : '#198754');
+        var icon = L.divIcon({
+            className: '',
+            html: '<div style="background:' + color + ';color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;font-size:11px;font-weight:bold;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.2)">' + wp.seq + '</div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+        });
+        var marker = L.marker([wp.lat, wp.lng], {icon: icon}).addTo(map)
+            .bindPopup('<b>#' + wp.seq + '</b><br>' + wp.label + '<br>ETA: ' + wp.time);
+        markers.push(marker);
+    });
+
+    var people = {{ map_people_json|safe }};
+    people.forEach(function(p) {
+        var bg = p.role === 'staff' ? '#28a745' : '#007bff';
+        var letter = p.role === 'staff' ? 'T' : 'S';
+        var icon = L.divIcon({
+            className: '',
+            html: '<div style="background:' + bg + ';color:#fff;border-radius:50%;width:20px;height:20px;text-align:center;line-height:20px;font-size:10px;font-weight:bold;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.3)">' + letter + '</div>',
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+        });
+        var marker = L.marker([p.lat, p.lng], {icon: icon}).addTo(map)
+            .bindPopup('<b>' + p.name + '</b><br>Role: ' + p.role + '<br>Pickup #' + p.order);
+        markers.push(marker);
+    });
+
+    if (waypoints.length >= 2) {
+        var latlngs = waypoints.map(function(w) { return [w.lat, w.lng]; });
+        L.polyline(latlngs, {color: '#cccccc', weight: 2, opacity: 0.5, dashArray: '4,6'}).addTo(map);
+        fetch('{% url "route_geometry_json" route.id %}', {headers: {'Accept': 'application/json'}})
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.geometry && data.geometry.length > 0) {
+                    L.polyline(data.geometry, {color: '#0d6efd', weight: 4, opacity: 0.85}).addTo(map);
+                }
+            });
+    }
+    if (markers.length) map.fitBounds(new L.featureGroup(markers).getBounds().pad(0.1));
+
+    function toggleBoarding(logId, logType, statusField, newStatus) {
+        var formData = new FormData();
+        formData.append('log_id', logId);
+        formData.append('log_type', logType);
+        formData.append('status_field', statusField);
+        formData.append('new_status', newStatus);
+
+        fetch('{% url "mobile_toggle_boarding" %}', {
+            method: 'POST',
+            body: formData,
+            headers: {'X-CSRFToken': '{{ csrf_token }}'}
+        }).then(function(r) { return r.json(); })
+         .then(function(data) {
+             location.reload();
+         });
+    }
+</script>
+{% endblock %}

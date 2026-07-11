@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Allocate Staff — Campus Transport{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">Staff Boarding Point Allocation</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header fw-bold">Manual Assignment</div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">Staff Member</label>
+                        <select name="staff_profile" class="form-select" required>
+                            <option value="">— Select Staff —</option>
+                            {% for s in staff_profiles %}
+                            <option value="{{ s.id }}">
+                                {{ s.staff }} ({{ s.staff.department }}) — {{ s.location.display_address|truncatechars:35 }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Route</label>
+                        <select name="route" class="form-select" required>
+                            <option value="">— Select Route —</option>
+                            {% for r in routes %}
+                            <option value="{{ r.id }}">
+                                {{ r.code }} — {{ r.name }} ({{ r.bus.registration_number }}, {{ r.total_passenger_count }}/{{ r.bus.capacity }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Allocate Staff</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header fw-bold">Boarding Point Info</div>
+            <div class="card-body">
+                <p class="text-muted">Staff boarding points are automatically allocated to the nearest waypoint on the assigned route.</p>
+                <p class="text-muted">The system will sequence staff alongside students on the same route, with pickup/dropoff order calculated by proximity.</p>
+                <a href="{% url 'staff_boarding_list' %}" class="btn btn-outline-secondary">View All Staff</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

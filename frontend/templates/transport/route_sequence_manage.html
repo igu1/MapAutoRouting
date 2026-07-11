@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Manage Route — {{ route.code }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    #routeMap { height: 400px; border-radius: 8px; margin-bottom: 1rem; }
+    .sortable-list { list-style: none; padding: 0; }
+    .sortable-item {
+        cursor: grab;
+        padding: 10px 15px;
+        margin-bottom: 6px;
+        background: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .sortable-item:active { cursor: grabbing; }
+    .sortable-item .handle { font-size: 1.2rem; color: #6c757d; margin-right: 8px; }
+    .sortable-item .seq-badge {
+        background: #007bff;
+        color: #fff;
+        border-radius: 50%;
+        width: 26px;
+        height: 26px;
+        line-height: 26px;
+        text-align: center;
+        font-size: 0.8rem;
+        font-weight: bold;
+        flex-shrink: 0;
+    }
+    .sortable-item .info { flex-grow: 1; }
+    .sortable-item .info small { color: #6c757d; }
+    .sortable-item.dragging { opacity: 0.5; background: #e9ecef; }
+</style>
+{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'route_list' %}">Routes</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'route_detail' route.id %}">{{ route.code }}</a></li>
+        <li class="breadcrumb-item active">Manage</li>
+    </ol>
+</nav>
+
+<h1 class="mb-3">Manage Route: {{ route.name }}</h1>
+
+<div class="card mb-3 border-primary">
+    <div class="card-header fw-bold bg-primary text-white">Route Start / End</div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <strong>Start (Depot):</strong>
+                {% if start_location %}
+                    {{ start_location.display_address }}
+                {% else %}
+                    <span class="text-muted">—</span>
+                {% endif %}
+                <br>
+                <small class="text-muted">Departs at {{ route.start_time|default:"06:30" }}</small>
+            </div>
+            <div class="col-md-6">
+                <strong>End (Destination):</strong>
+                {% if end_location %}
+                    {{ end_location.display_address }}
+                {% else %}
+                    <span class="text-muted">—</span>
+                {% endif %}
+                <br>
+                <small class="text-muted">Arrives at {{ route.end_time|default:"—" }}</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="routeMap"></div>
+
+<div class="row mb-3">
+    <div class="col">
+        <form method="post" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reorder">
+            <input type="hidden" name="waypoint_ids" id="waypointIds">
+            <button type="submit" class="btn btn-primary" onclick="submitOrder()">Save Order</button>
+        </form>
+        <form method="post" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="recalculate">
+            <button type="submit" class="btn btn-success">Recalculate Timings</button>
+        </form>
+        <form method="post" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="auto_sequence">
+            <button type="submit" class="btn btn-info">Auto-Sequence Students</button>
+        </form>
+    </div>
+</div>
+
+<h3>Waypoints — Drag to Reorder</h3>
+<ul class="sortable-list" id="waypointList">
+    {% for wp in waypoints %}
+    <li class="sortable-item" data-id="{{ wp.id }}">
+        <span class="handle">&#9776;</span>
+        <span class="seq-badge">{{ wp.sequence_number }}</span>
+        <div class="info">
+            <strong>{{ wp.location.display_address }}</strong>
+            <small class="ms-2">
+                {{ wp.get_waypoint_type_display }}
+                | ETA: {{ wp.estimated_time|default:"—" }}
+                | Drive: {{ wp.estimated_drive_time|floatformat:1 }}m
+                | Dist: {{ wp.estimated_distance_from_prev|floatformat:2 }}km
+            </small>
+        </div>
+    </li>
+    {% empty %}
+    <li class="text-muted p-3">No waypoints defined. Add waypoints via the <a href="/admin/transport/waypoint/">admin panel</a>.</li>
+    {% endfor %}
+</ul>
+
+<div class="alert alert-info mt-3">
+    <strong>Tip:</strong> Drag waypoints to reorder, then click <em>Save Order</em>. Use the admin panel to add/edit/remove waypoints and assign students to routes.
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% load static %}
+<script src="{% static 'js/route_sequencer.js' %}"></script>
+<script>
+    var waypoints = {{ map_waypoints_json|safe }};
+    var startStop = {
+        start_lat: {{ start_location.latitude|default:"null" }},
+        start_lng: {{ start_location.longitude|default:"null" }},
+        start_label: '{{ start_location.display_address|escapejs|default:"" }}',
+        start_time: '{{ route.start_time|time:"H:i"|default:"" }}',
+        end_lat: {{ end_location.latitude|default:"null" }},
+        end_lng: {{ end_location.longitude|default:"null" }},
+        end_label: '{{ end_location.display_address|escapejs|default:"" }}',
+        end_time: '{{ route.end_time|time:"H:i"|default:"" }}',
+    };
+    initRouteMap('routeMap', waypoints, { geometryUrl: '{% url "route_geometry_json" route.id %}', startStop: startStop });
+    initDragSort('waypointList', 'waypointIds');
+</script>
+{% endblock %}
