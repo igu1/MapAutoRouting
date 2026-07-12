@@ -1,3 +1,6 @@
+import os
+
+from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -66,13 +69,34 @@ def route_detail(request, route_id):
         "pickup_waypoint__location", "dropoff_waypoint__location", "boarding_point",
     ).order_by("pickup_order")
 
+    wp_students = {}
+    for a in student_assignments:
+        if a.pickup_waypoint_id:
+            name = a.student_profile.student.user.get_full_name() or a.student_profile.student.user.username
+            wp_students.setdefault(a.pickup_waypoint_id, []).append({
+                "name": name,
+                "grade": a.student_profile.student.grade,
+                "id": a.student_profile.student.student_id,
+            })
+
+    total_students = sum(len(v) for v in wp_students.values())
+
+    waypoints_with_students = []
+    for wp in waypoints:
+        waypoints_with_students.append({
+            "wp": wp,
+            "students": wp_students.get(wp.id, []),
+        })
+
     start_location = route.start_location
     end_location = route.end_location
 
     return render(request, "transport/route_detail.html", {
         "route": route,
         "waypoints": waypoints,
-        "student_assignments": student_assignments,
+        "wp_students": wp_students,
+        "total_students": total_students,
+        "waypoints_with_students": waypoints_with_students,
         "staff_assignments": staff_assignments,
         "start_location": start_location,
         "end_location": end_location,
@@ -216,6 +240,61 @@ def auto_allocate_staff(request, staff_profile_id):
 
 
 @login_required
+def route_simulator(request, route_id):
+    route = get_object_or_404(
+        Route.objects.select_related("bus", "zone")
+        .prefetch_related(
+            "waypoints__location",
+            "assignments__student_profile__student__user",
+        ),
+        pk=route_id,
+    )
+    waypoints_qs = route.waypoints.select_related("location").order_by("sequence_number")
+
+    wp_students = {}
+    for a in route.assignments.filter(is_active=True):
+        if a.pickup_waypoint_id:
+            wp_students.setdefault(a.pickup_waypoint_id, []).append({
+                "name": a.student_profile.student.user.get_full_name() or a.student_profile.student.user.username,
+                "grade": a.student_profile.student.grade,
+                "id": a.student_profile.student.student_id,
+            })
+
+    waypoints_data = []
+    if route.start_location:
+        waypoints_data.append({
+            "lat": route.start_location.latitude,
+            "lng": route.start_location.longitude,
+            "label": route.start_location.display_address,
+            "type": "depot",
+            "students": [],
+        })
+    for wp in waypoints_qs:
+        waypoints_data.append({
+            "lat": wp.location.latitude,
+            "lng": wp.location.longitude,
+            "label": wp.location.display_address,
+            "type": "stop",
+            "wp_id": wp.id,
+            "students": wp_students.get(wp.id, []),
+        })
+    if route.end_location:
+        waypoints_data.append({
+            "lat": route.end_location.latitude,
+            "lng": route.end_location.longitude,
+            "label": route.end_location.display_address,
+            "type": "school",
+            "students": [],
+        })
+
+    return render(request, "transport/route_simulator.html", {
+        "route": route,
+        "waypoints_data": waypoints_data,
+        "google_maps_api_key": getattr(settings, "GOOGLE_MAPS_API_KEY", "") or os.environ.get("GOOGLE_MAPS_API_KEY", ""),
+    })
+
+
+@login_required
 def optimize_pickup_route(request, route_id):
     route = get_object_or_404(Route, pk=route_id)
     if request.method == "POST":
@@ -249,16 +328,6 @@ def _waypoints_json(waypoints):
 
 def _people_json(student_assignments, staff_assignments):
     markers = []
-    for a in student_assignments:
-        loc = a.student_profile.location
-        markers.append({
-            "name": str(a.student_profile.student),
-            "role": "student",
-            "order": a.pickup_order,
-            "lat": loc.latitude,
-            "lng": loc.longitude,
-            "label": loc.display_address,
-        })
     for a in staff_assignments:
         loc = a.boarding_point or a.staff_profile.location
         markers.append({

@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Route Simulator — {{ route.code }}</title>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=geometry&callback=initMap" async defer></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #eee; }
+        #app { display: flex; height: 100vh; }
+        #map-panel { flex: 1; position: relative; }
+        #map { width: 100%; height: 100%; }
+        #side-panel { width: 380px; min-width: 380px; background: #16213e; display: flex; flex-direction: column; border-left: 1px solid #0f3460; overflow-y: auto; }
+        .panel-header { padding: 16px 20px; background: #0f3460; border-bottom: 2px solid #e94560; }
+        .panel-header h2 { font-size: 18px; color: #e94560; margin-bottom: 4px; }
+        .panel-header .meta { font-size: 12px; color: #a0a0b8; }
+        .turn-display { margin: 16px 20px; padding: 20px; background: linear-gradient(135deg, #0f3460, #1a1a40); border-radius: 14px; text-align: center; border: 1px solid #1a3a5c; }
+        .turn-arrow { font-size: 56px; line-height: 1; margin-bottom: 8px; filter: drop-shadow(0 2px 6px rgba(233,69,96,0.4)); }
+        .turn-text { font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 4px; }
+        .turn-road { font-size: 13px; color: #8899aa; }
+        .turn-distance { font-size: 20px; font-weight: 700; color: #e94560; margin-top: 6px; }
+        .next-turn { margin: 0 20px 16px; padding: 12px 16px; background: #1a1a40; border-radius: 10px; border-left: 3px solid #f0a500; font-size: 13px; color: #a0b0c0; }
+        .next-turn .arrow { color: #f0a500; margin-right: 6px; }
+        .next-turn .dist { color: #f0a500; font-weight: 600; }
+        .progress-bar-wrap { margin: 0 20px 16px; height: 6px; background: #1a1a40; border-radius: 3px; overflow: hidden; }
+        .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #e94560, #f0a500); border-radius: 3px; transition: width 0.3s; }
+        .stops-list { margin: 0 20px; flex: 1; overflow-y: auto; }
+        .stops-list h4 { font-size: 13px; color: #8899aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+        .stop-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1a3a5c; font-size: 13px; transition: all 0.3s; }
+        .stop-item.passed { opacity: 0.4; }
+        .stop-item.current { background: rgba(233,69,96,0.12); margin: 0 -8px; padding: 10px 8px; border-radius: 8px; }
+        .stop-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid #8899aa; }
+        .stop-item.passed .stop-dot { background: #198754; border-color: #198754; }
+        .stop-item.current .stop-dot { background: #e94560; border-color: #e94560; box-shadow: 0 0 8px #e94560; }
+        .stop-item.upcoming .stop-dot { background: transparent; border-color: #3a4a6c; }
+        .controls { padding: 16px 20px; background: #0f3460; border-top: 1px solid #1a3a5c; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .controls button { padding: 10px 20px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-play { background: #e94560; color: #fff; flex: 1; }
+        .btn-play:hover { background: #d63852; }
+        .btn-play.paused { background: #198754; }
+        .btn-play.paused:hover { background: #157347; }
+        .btn-reset { background: #3a4a6c; color: #ccc; }
+        .btn-reset:hover { background: #4a5a7c; }
+        .btn-back { background: transparent; color: #8899aa; border: 1px solid #3a4a6c !important; text-decoration: none; padding: 10px 16px; border-radius: 8px; font-size: 13px; }
+        .btn-back:hover { color: #fff; border-color: #5a6a8c !important; }
+        .speed-control { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #8899aa; }
+        .speed-control select { background: #1a1a40; color: #fff; border: 1px solid #3a4a6c; border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+        .info-chips { display: flex; gap: 8px; margin: 0 20px 12px; flex-wrap: wrap; }
+        .chip { background: #1a1a40; padding: 6px 12px; border-radius: 20px; font-size: 11px; color: #8899aa; border: 1px solid #1a3a5c; }
+        .chip span { color: #fff; font-weight: 600; }
+        #loadingOverlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(0,0,0,0.7); color: #fff; padding: 16px 32px; border-radius: 12px; font-size: 14px; z-index: 500; }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div id="map-panel">
+        <div id="map"></div>
+        <div id="loadingOverlay">Loading route...</div>
+    </div>
+
+    <div id="side-panel">
+        <div class="panel-header">
+            <h2>{{ route.code }} — {{ route.name }}</h2>
+            <div class="meta">{{ route.bus.registration_number }} ({{ route.bus.capacity }} seats) · {{ route.get_direction_display }} · {{ route.zone.name|default:"All Zones" }}</div>
+        </div>
+
+        <div class="turn-display">
+            <div class="turn-arrow" id="turnArrow">🚩</div>
+            <div class="turn-text" id="turnText">Waiting for route data...</div>
+            <div class="turn-road" id="turnRoad"></div>
+            <div class="turn-distance" id="turnDistance"></div>
+        </div>
+
+        <div class="next-turn" id="nextTurnBox" style="display:none">
+            <span class="arrow" id="nextTurnArrow"></span>
+            <span id="nextTurnText"></span>
+            <span class="dist" id="nextTurnDist"></span>
+        </div>
+
+        <div class="info-chips">
+            <div class="chip">Speed <span id="chipSpeed">40</span> km/h</div>
+            <div class="chip">Next stop <span id="chipNextStop">—</span></div>
+            <div class="chip">Dist left <span id="chipRemaining">—</span></div>
+        </div>
+
+        <div class="progress-bar-wrap">
+            <div class="progress-bar-fill" id="progressBar" style="width: 0%"></div>
+        </div>
+
+        <div class="stops-list">
+            <h4>Stops ({{ waypoints_data|length }})</h4>
+            <div id="stopsList"></div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-play" id="btnPlay" onclick="togglePlay()">▶ Play</button>
+            <button class="btn-reset" onclick="resetSimulation()">↺ Reset</button>
+            <a class="btn-back" href="{% url 'route_detail' route.id %}">✕ Close</a>
+            <div class="speed-control">
+                Speed
+                <select id="speedSelect" onchange="setSpeed()">
+                    <option value="1">1x</option>
+                    <option value="3">3x</option>
+                    <option value="8" selected>8x</option>
+                    <option value="20">20x</option>
+                    <option value="50">50x</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var routeId = {{ route.id }};
+    var waypointData = {{ waypoints_data|safe }};
+
+    var map, carMarker, routeLine, routeLineDashed;
+    var allPathPoints = [];
+    var turnSteps = [];
+    var currentStepIdx = 0;
+    var currentSegStart = 0;
+    var currentSegProgress = 0;
+    var isPlaying = false;
+    var speedMultiplier = 8;
+    var animationId = null;
+    var metersTraveled = 0;
+    var lastTimestamp = null;
+    var passedStopIndices = new Set();
+    var stopMarkers = [];
+
+    function bearingToManeuver(diffDeg) {
+        var adiff = Math.abs(diffDeg);
+        if (adiff < 15) return { maneuver: 'straight', label: 'Continue straight' };
+        if (adiff > 150) return { maneuver: 'uturn-left', label: 'Make a U-turn' };
+        if (adiff < 45) return diffDeg > 0
+            ? { maneuver: 'turn-slight-right', label: 'Slight right' }
+            : { maneuver: 'turn-slight-left', label: 'Slight left' };
+        if (adiff < 120) return diffDeg > 0
+            ? { maneuver: 'turn-right', label: 'Turn right' }
+            : { maneuver: 'turn-left', label: 'Turn left' };
+        return diffDeg > 0
+            ? { maneuver: 'turn-sharp-right', label: 'Sharp right' }
+            : { maneuver: 'turn-sharp-left', label: 'Sharp left' };
+    }
+
+    var ARROW_MAP = {
+        'straight':         '⬆',
+        'turn-left':        '↰',
+        'turn-right':       '↱',
+        'turn-sharp-left':  '⬅',
+        'turn-sharp-right': '➡',
+        'turn-slight-left': '↖',
+        'turn-slight-right':'↗',
+        'uturn-left':       '⟲',
+        'uturn-right':      '⟳',
+    };
+
+    function formatDist(meters) {
+        if (meters == null) return '';
+        if (meters < 1000) return Math.round(meters) + ' m';
+        return (meters / 1000).toFixed(1) + ' km';
+    }
+
+    function geoDist(a, b) {
+        return google.maps.geometry.spherical.computeDistanceBetween(
+            new google.maps.LatLng(a.lat, a.lng),
+            new google.maps.LatLng(b.lat, b.lng)
+        );
+    }
+
+    function geoHeading(a, b) {
+        return google.maps.geometry.spherical.computeHeading(
+            new google.maps.LatLng(a.lat, a.lng),
+            new google.maps.LatLng(b.lat, b.lng)
+        );
+    }
+
+    function initMap() {
+        map = new google.maps.Map(document.getElementById('map'), {
+            center: { lat: 25.2854, lng: 51.5310 },
+            zoom: 12,
+            mapTypeId: google.maps.MapTypeId.ROADMAP,
+            styles: [
+                { featureType: "all", elementType: "labels.text.fill", stylers: [{ color: "#7c93a3" }] },
+                { featureType: "all", elementType: "labels.text.stroke", stylers: [{ visibility: "on" }, { color: "#1a1a2e" }] },
+                { featureType: "road", elementType: "geometry", stylers: [{ color: "#2a3a4a" }] },
+                { featureType: "water", elementType: "geometry", stylers: [{ color: "#0f3460" }] },
+                { featureType: "landscape", elementType: "geometry", stylers: [{ color: "#1a1a2e" }] },
+                { featureType: "poi", elementType: "geometry", stylers: [{ visibility: "off" }] },
+            ]
+        });
+
+        carMarker = new google.maps.Marker({
+            map: map,
+            position: { lat: 25.2854, lng: 51.5310 },
+            visible: false,
+            zIndex: 1000,
+        });
+
+        renderStopMarkers();
+        fetchRoutePolyline();
+    }
+
+    function renderStopMarkers() {
+        waypointData.forEach(function(wp, idx) {
+            var color, label;
+            if (wp.type === 'depot') { color = '#198754'; label = 'S'; }
+            else if (wp.type === 'school') { color = '#dc3545'; label = 'E'; }
+            else {
+                color = '#0d6efd';
+                label = String(wp.students ? wp.students.length : 0);
+                if (label === '0') label = '';
+            }
+            var icon = wp.type === 'stop' && wp.students && wp.students.length > 0 ? {
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 12, strokeColor: color, strokeWeight: 3,
+                fillColor: color, fillOpacity: 0.85,
+            } : {
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 8, strokeColor: color, strokeWeight: 3,
+                fillColor: color, fillOpacity: 0.8,
+            };
+            var m = new google.maps.Marker({
+                position: { lat: wp.lat, lng: wp.lng },
+                map: map,
+                icon: icon,
+                label: { text: label, color: '#fff', fontSize: '11px', fontWeight: 'bold' },
+                title: wp.label,
+            });
+            stopMarkers.push(m);
+        });
+        renderStopsPanel();
+    }
+
+    function renderStopsPanel() {
+        var html = '';
+        var curStop = getCurrentStopIndex();
+        waypointData.forEach(function(wp, idx) {
+            var cls = 'stop-item upcoming';
+            if (passedStopIndices.has(idx)) cls = 'stop-item passed';
+            if (idx === curStop) cls = 'stop-item current';
+            var title, subtitle;
+            if (wp.type === 'depot') {
+                title = 'Start (Depot)';
+                subtitle = wp.label;
+            } else if (wp.type === 'school') {
+                title = 'End (School)';
+                subtitle = wp.label;
+            } else {
+                title = 'Boarding Point #' + (idx);
+                subtitle = wp.label;
+            }
+            html += '<div class="' + cls + '"><div class="stop-dot"></div><div style="flex:1"><strong>' + title + '</strong><br><small style="color:#8899aa">' + subtitle + '</small>';
+            if (wp.students && wp.students.length > 0) {
+                html += '<div style="margin-top:4px">';
+                wp.students.forEach(function(s) {
+                    html += '<div style="font-size:11px;color:#a0b0c0;padding:1px 0">&#x1f466; ' + s.name + (s.grade ? ' (' + s.grade + ')' : '') + '</div>';
+                });
+                html += '</div>';
+            } else if (wp.type === 'stop') {
+                html += '<div style="font-size:11px;color:#555;margin-top:2px">No students assigned</div>';
+            }
+            html += '</div></div>';
+        });
+        document.getElementById('stopsList').innerHTML = html;
+    }
+
+    function getCurrentStopIndex() {
+        for (var i = waypointData.length - 1; i >= 0; i--) {
+            if (passedStopIndices.has(i)) return i + 1;
+        }
+        return 0;
+    }
+
+    function fetchRoutePolyline() {
+        var url = '/transport/routes/' + routeId + '/geometry/';
+        fetch(url, { headers: { Accept: 'application/json' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.geometry && data.geometry.length >= 2) {
+                    var converted = data.geometry.map(function(pt) {
+                        return { lat: pt[0], lng: pt[1] };
+                    });
+                    buildFromPolyline(converted);
+                } else {
+                    buildFromStraightLines();
+                }
+            })
+            .catch(function() {
+                buildFromStraightLines();
+            });
+    }
+
+    function buildFromPolyline(polylineCoords) {
+        var simplifiedCoords = simplifyPolyline(polylineCoords, 25);
+        if (simplifiedCoords.length < 2) simplifiedCoords = polylineCoords;
+        buildTurnSteps(simplifiedCoords, 'Google Maps road-following polyline');
+    }
+
+    function buildFromStraightLines() {
+        if (waypointData.length < 2) return;
+        var coords = [];
+        waypointData.forEach(function(wp) { coords.push({ lat: wp.lat, lng: wp.lng }); });
+        var interpolated = interpolatePath(coords, 200);
+        buildTurnSteps(interpolated, 'straight-line interpolation');
+    }
+
+    function interpolatePath(coords, maxSegmentMeters) {
+        var result = [coords[0]];
+        for (var i = 1; i < coords.length; i++) {
+            var from = coords[i-1], to = coords[i];
+            var dist = geoDist(from, to);
+            var n = Math.max(Math.ceil(dist / maxSegmentMeters), 2);
+            for (var s = 1; s < n; s++) {
+                var frac = s / n;
+                result.push({
+                    lat: from.lat + (to.lat - from.lat) * frac,
+                    lng: from.lng + (to.lng - from.lng) * frac,
+                });
+            }
+            result.push(to);
+        }
+        return result;
+    }
+
+    function simplifyPolyline(coords, thresholdMeters) {
+        var keep = new Array(coords.length);
+        keep[0] = true;
+        keep[coords.length - 1] = true;
+        var lastIdx = 0;
+        for (var i = 1; i < coords.length - 1; i++) {
+            var d = geoDist(coords[lastIdx], coords[i]);
+            if (d >= thresholdMeters) {
+                keep[i] = true;
+                lastIdx = i;
+            } else {
+                keep[i] = false;
+            }
+        }
+        var result = [];
+        for (var j = 0; j < coords.length; j++) {
+            if (keep[j]) result.push(coords[j]);
+        }
+        return result;
+    }
+
+    function buildTurnSteps(coords, source) {
+        allPathPoints = coords;
+        turnSteps = [];
+        currentStepIdx = 0;
+        currentSegStart = 0;
+        currentSegProgress = 0;
+        metersTraveled = 0;
+        passedStopIndices = new Set();
+
+        if (coords.length < 3) {
+            var d = coords.length >= 2 ? geoDist(coords[0], coords[coords.length-1]) : 0;
+            turnSteps.push({
+                maneuver: 'straight', label: 'Head to destination',
+                distance: d, path: coords, pathLength: d, startIdx: 0,
+            });
+        } else {
+            var segStart = 0;
+            var lastBearing = geoHeading(coords[0], coords[1]);
+            for (var i = 2; i < coords.length; i++) {
+                var bearing = geoHeading(coords[i-1], coords[i]);
+                var diff = bearing - lastBearing;
+                if (diff > 180) diff -= 360;
+                if (diff < -180) diff += 360;
+                if (Math.abs(diff) >= 20 || i === coords.length - 1) {
+                    var tm = bearingToManeuver(diff);
+                    var segPath = coords.slice(segStart, i);
+                    if (segPath.length < 2) segPath = coords.slice(segStart, i + 1);
+                    var segDist = 0;
+                    for (var j = 1; j < segPath.length; j++) segDist += geoDist(segPath[j-1], segPath[j]);
+                    turnSteps.push({
+                        maneuver: tm.maneuver, label: tm.label,
+                        distance: segDist, path: segPath, pathLength: segDist,
+                        startIdx: segStart,
+                    });
+                    segStart = i - 1;
+                }
+                lastBearing = bearing;
+            }
+            var lastPath = coords.slice(segStart);
+            var lastDist = 0;
+            for (var k = 1; k < lastPath.length; k++) lastDist += geoDist(lastPath[k-1], lastPath[k]);
+            if (lastDist > 1 || turnSteps.length === 0) {
+                turnSteps.push({
+                    maneuver: 'straight', label: 'Continue to destination',
+                    distance: lastDist, path: lastPath, pathLength: lastDist,
+                    startIdx: segStart,
+                });
+            }
+        }
+
+        if (routeLine) routeLine.setMap(null);
+        if (routeLineDashed) routeLineDashed.setMap(null);
+
+        routeLine = new google.maps.Polyline({
+            path: coords, geodesic: true,
+            strokeColor: '#0d6efd', strokeOpacity: 0.7, strokeWeight: 6, map: map,
+        });
+
+        if (allPathPoints.length >= 2) {
+            var bounds = new google.maps.LatLngBounds();
+            allPathPoints.forEach(function(p) { bounds.extend(p); });
+            map.fitBounds(bounds, { top: 20, right: 420, bottom: 20, left: 20 });
+        }
+
+        document.getElementById('loadingOverlay').style.display = 'none';
+
+        if (allPathPoints.length > 0) {
+            carMarker.setVisible(true);
+            passedStopIndices.add(0);
+            updateCarPosition(allPathPoints[0]);
+            updateTurnDisplay();
+        }
+        renderStopsPanel();
+
+        console.log('Route built: ' + turnSteps.length + ' segments, ' + allPathPoints.length + ' points, source: ' + source);
+    }
+
+    function updateCarPosition(pos) {
+        if (!pos) return;
+        carMarker.setPosition(new google.maps.LatLng(pos.lat, pos.lng));
+
+        var heading = 0;
+        var ci = currentSegStart;
+        if (ci > 0 && ci < allPathPoints.length) {
+            heading = geoHeading(allPathPoints[ci - 1], pos);
+        } else if (ci < allPathPoints.length - 1) {
+            heading = geoHeading(pos, allPathPoints[ci + 1]);
+        }
+        carMarker.setIcon({
+            path: 'M-2,-11 L2,-11 L3,-9.5 C6,-8 9,-5 12,-2 L12,3 L10,6 C9,8 8,10 6,11 L4,11 C3,11 2.5,10 2,9 L-2,9 C-2.5,10 -3,11 -4,11 L-6,11 C-8,10 -9,8 -10,6 L-12,3 L-12,-2 C-9,-5 -6,-8 -3,-9.5 Z',
+            fillColor: '#e94560', fillOpacity: 1,
+            strokeColor: '#a02030', strokeWeight: 1.5,
+            scale: 1.6,
+            rotation: heading,
+            anchor: new google.maps.Point(0, 0),
+        });
+        carMarker.setZIndex(Date.now());
+
+        checkStopProximity(pos);
+    }
+
+    function getCarPosition() {
+        if (currentSegStart >= allPathPoints.length) return null;
+        if (currentSegStart >= allPathPoints.length - 1) return allPathPoints[allPathPoints.length - 1];
+        var a = allPathPoints[currentSegStart];
+        var b = allPathPoints[currentSegStart + 1];
+        var segLen = geoDist(a, b);
+        if (segLen < 0.01) return { lat: a.lat, lng: a.lng };
+        var t = segLen > 0 ? currentSegProgress / segLen : 0;
+        return {
+            lat: a.lat + (b.lat - a.lat) * t,
+            lng: a.lng + (b.lng - a.lng) * t,
+        };
+    }
+
+    function checkStopProximity(pos) {
+        var thresholdM = 120;
+        waypointData.forEach(function(wp, idx) {
+            if (passedStopIndices.has(idx)) return;
+            var d = geoDist(pos, wp);
+            if (d < thresholdM) {
+                passedStopIndices.add(idx);
+                renderStopsPanel();
+            }
+        });
+    }
+
+    function updateTurnDisplay() {
+        if (!turnSteps.length || currentStepIdx >= turnSteps.length) return;
+        var step = turnSteps[currentStepIdx];
+
+        var pos = getCarPosition();
+        var remainingDist = step.pathLength;
+        if (pos && step.path.length > 0) {
+            remainingDist = geoDist(pos, step.path[step.path.length - 1]);
+        }
+
+        document.getElementById('turnArrow').textContent = ARROW_MAP[step.maneuver] || '⬆';
+        document.getElementById('turnText').textContent = step.label;
+        document.getElementById('turnRoad').textContent = '';
+        document.getElementById('turnDistance').textContent = remainingDist > 5
+            ? 'in ' + formatDist(remainingDist)
+            : (currentStepIdx + 1 < turnSteps.length ? 'Now' : '');
+
+        if (currentStepIdx + 1 < turnSteps.length) {
+            var next = turnSteps[currentStepIdx + 1];
+            document.getElementById('nextTurnBox').style.display = 'block';
+            document.getElementById('nextTurnArrow').textContent = ARROW_MAP[next.maneuver] || '⬆';
+            document.getElementById('nextTurnText').textContent = 'Then ' + next.label.toLowerCase();
+            document.getElementById('nextTurnDist').textContent = formatDist(next.distance);
+        } else {
+            document.getElementById('nextTurnBox').style.display = 'none';
+        }
+
+        var curStop = getCurrentStopIndex();
+        if (curStop < waypointData.length) {
+            var stopWp = waypointData[curStop];
+            if (stopWp.type === 'depot') {
+                document.getElementById('chipNextStop').textContent = 'Depot';
+            } else if (stopWp.type === 'school') {
+                document.getElementById('chipNextStop').textContent = 'School';
+            } else {
+                document.getElementById('chipNextStop').textContent = 'Stop #' + curStop + ' (' + (stopWp.students ? stopWp.students.length : 0) + ' students)';
+            }
+        }
+
+        var totalLen = 0;
+        turnSteps.forEach(function(s) { totalLen += s.pathLength; });
+        var pct = totalLen > 0 ? Math.min(100, (metersTraveled / totalLen) * 100) : 0;
+        document.getElementById('progressBar').style.width = pct.toFixed(1) + '%';
+        document.getElementById('chipRemaining').textContent = formatDist(totalLen - metersTraveled);
+    }
+
+    function animate(timestamp) {
+        if (!isPlaying) return;
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        var dt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+        if (dt > 0.5) dt = 0.5;
+
+        var simSpeed = speedMultiplier * 11.11;
+        var remainingDist = simSpeed * dt;
+        if (remainingDist <= 0) { animationId = requestAnimationFrame(animate); return; }
+
+        var maxSteps = 1000;
+        while (remainingDist > 0 && currentSegStart < allPathPoints.length - 1 && maxSteps-- > 0) {
+            var segLen = geoDist(allPathPoints[currentSegStart], allPathPoints[currentSegStart + 1]);
+            var distToEnd = segLen - currentSegProgress;
+
+            if (distToEnd <= 0) {
+                currentSegStart++;
+                currentSegProgress = 0;
+                continue;
+            }
+
+            if (remainingDist < distToEnd) {
+                currentSegProgress += remainingDist;
+                metersTraveled += remainingDist;
+                remainingDist = 0;
+            } else {
+                metersTraveled += distToEnd;
+                remainingDist -= distToEnd;
+                currentSegStart++;
+                currentSegProgress = 0;
+            }
+        }
+
+        if (currentSegStart >= allPathPoints.length - 1) {
+            currentSegProgress = 0;
+            updateCarPosition(allPathPoints[allPathPoints.length - 1]);
+            isPlaying = false;
+            document.getElementById('btnPlay').textContent = 'Done';
+            document.getElementById('btnPlay').classList.add('paused');
+            cancelAnimationFrame(animationId);
+            updateTurnDisplay();
+            return;
+        }
+
+        var pos = getCarPosition();
+        if (pos) {
+            updateCarPosition(pos);
+            map.panTo(new google.maps.LatLng(pos.lat, pos.lng));
+        }
+
+        var newStepIdx = 0;
+        for (var s = 0; s < turnSteps.length; s++) {
+            if (currentSegStart <= turnSteps[s].startIdx + turnSteps[s].path.length - 1) {
+                newStepIdx = s;
+                break;
+            }
+            newStepIdx = s;
+        }
+        if (newStepIdx !== currentStepIdx) {
+            currentStepIdx = newStepIdx;
+        }
+
+        updateTurnDisplay();
+        animationId = requestAnimationFrame(animate);
+    }
+
+    function togglePlay() {
+        if (!turnSteps.length) return;
+        if (currentSegStart >= allPathPoints.length - 1) { resetSimulation(); return; }
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+            lastTimestamp = null;
+            document.getElementById('btnPlay').textContent = '⏸ Pause';
+            document.getElementById('btnPlay').classList.remove('paused');
+            animationId = requestAnimationFrame(animate);
+        } else {
+            document.getElementById('btnPlay').textContent = '▶ Play';
+            document.getElementById('btnPlay').classList.add('paused');
+            cancelAnimationFrame(animationId);
+        }
+    }
+
+    function resetSimulation() {
+        isPlaying = false;
+        cancelAnimationFrame(animationId);
+        currentStepIdx = 0;
+        currentSegStart = 0;
+        currentSegProgress = 0;
+        metersTraveled = 0;
+        passedStopIndices = new Set();
+        lastTimestamp = null;
+        document.getElementById('btnPlay').textContent = '▶ Play';
+        document.getElementById('btnPlay').classList.remove('paused');
+        if (allPathPoints.length > 0) {
+            carMarker.setVisible(true);
+            passedStopIndices.add(0);
+            updateCarPosition(allPathPoints[0]);
+            updateTurnDisplay();
+            renderStopsPanel();
+            var bounds = new google.maps.LatLngBounds();
+            allPathPoints.forEach(function(p) { bounds.extend(p); });
+            map.fitBounds(bounds, { top: 20, right: 420, bottom: 20, left: 20 });
+        }
+    }
+
+    function setSpeed() {
+        speedMultiplier = parseInt(document.getElementById('speedSelect').value);
+        document.getElementById('chipSpeed').textContent = speedMultiplier * 40;
+    }
+    setSpeed();
+</script>
+</body>
+</html>

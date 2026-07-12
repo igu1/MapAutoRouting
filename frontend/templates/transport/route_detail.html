@@ -27,6 +27,7 @@
             {% csrf_token %}
             <button type="submit" class="btn btn-success me-1" onclick="return confirm('Optimize pickup order using school → pickups → school route?')">Optimize Pickup Order</button>
         </form>
+        <a href="{% url 'route_simulator' route.id %}" class="btn btn-info me-1">Simulate Route</a>
         <a href="{% url 'route_sequence_manage' route.id %}" class="btn btn-warning">Manage Sequence</a>
     </div>
 </div>
@@ -40,7 +41,7 @@
 
 <div class="row mb-4">
     <div class="col-md-4"><strong>Total Stops:</strong> {{ waypoints|length }}</div>
-    <div class="col-md-4"><strong>Students:</strong> {{ student_assignments|length }} | <strong>Staff:</strong> {{ staff_assignments|length }}</div>
+    <div class="col-md-4"><strong>Students:</strong> {{ total_students }} | <strong>Staff:</strong> {{ staff_assignments|length }}</div>
     <div class="col-md-4"><strong>Est. Duration:</strong> {{ route.total_time }} min</div>
 </div>
 
@@ -90,21 +91,31 @@
                             <th>#</th>
                             <th>Location</th>
                             <th>Type</th>
+                            <th>Students</th>
                             <th>ETA</th>
                             <th>Drive Time</th>
-                            <th>From Prev</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for wp in waypoints %}
+                        {% for entry in waypoints_with_students %}
+                        {% with wp=entry.wp students=entry.students %}
                         <tr>
                             <td><span class="badge bg-secondary">{{ wp.sequence_number }}</span></td>
                             <td>{{ wp.location.display_address }}</td>
                             <td><span class="badge bg-info">{{ wp.get_waypoint_type_display }}</span></td>
+                            <td>
+                                {% if students %}
+                                    {% for s in students %}
+                                        <div><small>{{ s.name }}{% if s.grade %} ({{ s.grade }}){% endif %}</small></div>
+                                    {% endfor %}
+                                {% else %}
+                                    <small class="text-muted">—</small>
+                                {% endif %}
+                            </td>
                             <td>{{ wp.estimated_time|default:"—" }}</td>
                             <td>{{ wp.estimated_drive_time|floatformat:1 }}m</td>
-                            <td>{{ wp.estimated_distance_from_prev|floatformat:2 }} km</td>
                         </tr>
+                        {% endwith %}
                         {% empty %}
                         <tr><td colspan="6" class="text-muted">No waypoints defined.</td></tr>
                         {% endfor %}
@@ -116,25 +127,35 @@
 
     <div class="col-md-5">
         <div class="card mb-3">
-            <div class="card-header fw-bold">Students ({{ student_assignments|length }})</div>
+            <div class="card-header fw-bold">Boarding Points ({{ total_students }} students)</div>
             <div class="card-body p-0">
                 <table class="table table-sm table-striped mb-0">
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Student</th>
-                            <th>Location</th>
+                            <th>Boarding Point</th>
+                            <th>Students</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for a in student_assignments %}
+                        {% for entry in waypoints_with_students %}
+                        {% with wp=entry.wp students=entry.students %}
                         <tr>
-                            <td><span class="badge bg-secondary">{{ a.pickup_order }}</span></td>
-                            <td>{{ a.student_profile.student }}</td>
-                            <td><small>{{ a.student_profile.location.display_address|truncatechars:30 }}</small></td>
+                            <td><span class="badge bg-secondary">{{ wp.sequence_number }}</span></td>
+                            <td><small>{{ wp.location.display_address|truncatechars:30 }}</small></td>
+                            <td>
+                                {% if students %}
+                                    {% for s in students %}
+                                        <span class="badge bg-info me-1">{{ s.name }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <small class="text-muted">—</small>
+                                {% endif %}
+                            </td>
                         </tr>
+                        {% endwith %}
                         {% empty %}
-                        <tr><td colspan="3" class="text-muted">No students assigned.</td></tr>
+                        <tr><td colspan="3" class="text-muted">No boarding points defined.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

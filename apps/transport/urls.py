@@ -8,6 +8,7 @@ urlpatterns = [
     path("routes/<int:route_id>/manage/", views.route_sequence_manage, name="route_sequence_manage"),
     path("routes/<int:route_id>/optimize/", views.optimize_pickup_route, name="optimize_pickup_route"),
     path("routes/<int:route_id>/geometry/", views.route_geometry_json, name="route_geometry_json"),
+    path("routes/<int:route_id>/simulate/", views.route_simulator, name="route_simulator"),
     path("enroll/", views.student_transport_form, name="student_transport_form"),
     path("auto-allocate/<int:student_profile_id>/", views.auto_allocate_student, name="auto_allocate_student"),
     path("staff/", views.staff_boarding_list, name="staff_boarding_list"),
